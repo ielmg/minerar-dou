@@ -111,13 +111,13 @@ export async function lerDia(db, data, { forcar = false, manuais = {} } = {}) {
         resumo.push(`${secao}: NÃO foi possível ler — ${motivo}`);
         continue;
       }
-      const res = processar({ artigos: o.artigos, data, secao, clientes, publicacoesDoDia: pubs, regras });
+      const res = processar({ artigos: o.artigos, data, secao, clientes, publicacoesDoDia: [...pubs, ...exc.filter((e) => e.colecao === 'publicacoes' && e.dados && e.dados.data === data).map((e) => ({ legacy_id: e.dados.legacy_id, cliente_nome: e.dados.cliente_nome, processo: e.dados.processo, texto: e.dados.texto }))], regras });
       pubs.push(...res.novasPubs);
       const ps = res.novasPubs.map(({ cliente_id, ...p }) => p);
       if (ps.length) await db.inserir('publicacoes', ps, 'legacy_id');
       if (res.novosProcessos.length) await db.inserir('processos', res.novosProcessos, 'cliente_id,numero');
       await db.atualizar('leituras_dou', `data_dou=eq.${data}&secao=eq.${secao}`, { situacao: 'lido', fonte: o.fonte, concluido_em: new Date().toISOString(), encontradas: ps.length, detalhe: `${o.erros.length ? 'Fontes que falharam antes: ' + curto(o.erros.join(' | ')) + '. ' : ''}${res.lidos} matérias lidas (${res.anm} no filtro MME/ANM).${o.vazio ? ' Sem edição nesta data.' : ''}` });
-      resumo.push(`${secao}: lido por ${o.fonte} — ${ps.length} publicação(ões) nova(s)`);
+      resumo.push(`${secao}: lido por ${o.fonte} — ${ps.length} publicação(ões) nova(s)${o.erros.length ? ' | fontes que falharam antes: ' + curto(o.erros.join(' | ')) : ''}`);
     }
     // grava serviços, prazos e ajustes de uma vez
     if (regras.novosServ.length) await db.inserir('servicos', regras.novosServ, 'legacy_id');
