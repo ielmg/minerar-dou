@@ -19,7 +19,7 @@ export function processar({ artigos, data, secao, clientes, publicacoesDoDia, re
   const ids = new Set(publicacoesDoDia.map((p) => p.legacy_id));
   const tuplas = new Set(publicacoesDoDia.map((p) => `${p.cliente_nome}|${p.processo}|${p.texto}`));
   const novasPubs = []; const novosProcessos = [];
-  let lidos = 0, anm = 0, hitsCli = 0, servicos = 0;
+  let lidos = 0, anm = 0, hitsCli = 0, servicos = 0, jaExistiam = 0;
   for (const a of artigos) {
     lidos++;
     if (SOMENTE_ANM && !ORGAOS.some((o) => a.bruto.includes(o))) continue;
@@ -41,7 +41,7 @@ export function processar({ artigos, data, secao, clientes, publicacoesDoDia, re
         const tipo = b.ato ? String(b.ato).replace(/\(\d+\)\s*$/, '').trim() : detectarTipo(a.titulo + '\r\n' + b.texto);
         let finger = normalize(`${proc}|${tipo}|${b.texto}`); if (finger.length > 180) finger = finger.slice(0, 180);
         const legacy = `${data}|${secao}|${a.nome}|${c.legacy_id || c.id}|${n}|${finger}`;
-        if (ids.has(legacy) || tuplas.has(`${c.nome}|${proc}|${b.texto}`)) continue;
+        if (ids.has(legacy) || tuplas.has(`${c.nome}|${proc}|${b.texto}`)) { jaExistiam++; continue; }
         const pub = { legacy_id: legacy, data, cliente_nome: c.nome, cliente_id: c.id, processo: proc, secao, tipo: tipo || 'Publicação ANM', titulo: a.titulo, orgao: a.orgao, status: 'NOVO', fase: b.fase || '', codigo_ato: b.atoCodigo || '', texto: b.texto, criterios: b.criterios, extra: { ato: n, arquivo: a.nome } };
         ids.add(legacy); tuplas.add(`${c.nome}|${proc}|${b.texto}`);
         novasPubs.push(pub);
@@ -50,7 +50,7 @@ export function processar({ artigos, data, secao, clientes, publicacoesDoDia, re
       }
     }
   }
-  return { novasPubs, novosProcessos, lidos, anm, hitsCli, servicos };
+  return { novasPubs, novosProcessos, lidos, anm, hitsCli, servicos, jaExistiam };
 }
 
 async function obterSecao(data, secao, tmp, cred, manual) {
@@ -90,7 +90,7 @@ export async function lerDia(db, data, { forcar = false, manuais = {} } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'dou-'));
   const resumo = [];
   try {
-    const cred = { email: process.env.INLABS_EMAIL || '', senha: process.env.INLABS_SENHA || '' };
+    const cred = { email: (process.env.INLABS_EMAIL || '').trim(), senha: (process.env.INLABS_SENHA || '').replace(/[\r\n]+$/g, '') };
     const [cli, proc, serv, praz, exc, pubs] = await Promise.all([
       db.todos('clientes', 'id,legacy_id,nome,documento,ativo'), db.todos('processos', 'cliente_id,numero'),
       db.todos('servicos', 'id,legacy_id,cliente_id,cliente_nome,processo,descricao,origem,prazo,prazo_anm_legacy_id,concluido'),
@@ -117,7 +117,7 @@ export async function lerDia(db, data, { forcar = false, manuais = {} } = {}) {
       if (ps.length) await db.inserir('publicacoes', ps, 'legacy_id');
       if (res.novosProcessos.length) await db.inserir('processos', res.novosProcessos, 'cliente_id,numero');
       await db.atualizar('leituras_dou', `data_dou=eq.${data}&secao=eq.${secao}`, { situacao: 'lido', fonte: o.fonte, concluido_em: new Date().toISOString(), encontradas: ps.length, detalhe: `${o.erros.length ? 'Fontes que falharam antes: ' + curto(o.erros.join(' | ')) + '. ' : ''}${res.lidos} matérias lidas (${res.anm} no filtro MME/ANM).${o.vazio ? ' Sem edição nesta data.' : ''}` });
-      resumo.push(`${secao}: lido por ${o.fonte} — ${ps.length} publicação(ões) nova(s)${o.erros.length ? ' | fontes que falharam antes: ' + curto(o.erros.join(' | ')) : ''}`);
+      resumo.push(`${secao}: lido por ${o.fonte} — ${ps.length} publicação(ões) nova(s) [${res.lidos} matérias lidas, ${res.anm} da ANM/MME, ${res.hitsCli} casaram com clientes, ${res.jaExistiam} já existiam ou estavam na Lixeira]${o.erros.length ? ' | fontes que falharam antes: ' + curto(o.erros.join(' | ')) : ''}`);
     }
     // grava serviços, prazos e ajustes de uma vez
     if (regras.novosServ.length) await db.inserir('servicos', regras.novosServ, 'legacy_id');
