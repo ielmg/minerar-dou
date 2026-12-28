@@ -63,9 +63,37 @@ export function artigoDeXml(nome, raw) {
 export async function inlabs(data, secao, cred, tmp) {
   if (!cred?.email || !cred?.senha) throw new Error('INLABS: login/senha não configurados');
   const ck = new Cookies();
-  const r1 = await http('https://inlabs.in.gov.br/logar.php', { cookies: ck, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: cred.email, password: cred.senha }).toString(), timeout: 30000 });
+  const BASE = 'https://inlabs.in.gov.br/';
+  // 1) abre a página inicial (como um navegador) e acha o formulário "Acessar" (o de login, não o de cadastro)
+  const home = await http(BASE, { cookies: ck, timeout: 30000 });
+  const html = await home.text();
+  const campos = (f) => [...f.matchAll(/<input\b[^>]*>/gi)].map((m) => {
+    const a = (n) => { const x = new RegExp('\\b' + n + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i').exec(m[0]); return x ? (x[1] ?? x[2] ?? '') : ''; };
+    return { name: a('name'), type: (a('type') || 'text').toLowerCase(), value: a('value') };
+  }).filter((c) => c.name);
+  const forms = [...html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)].map((m) => {
+    const act = /\baction\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(m[1]);
+    return { action: act ? (act[1] ?? act[2] ?? '') : '', campos: campos(m[2]) };
+  });
+  // o de login tem exatamente 1 campo de senha; o de cadastro tem 2 ("Repita a senha")
+  const fl = forms.find((f) => f.campos.filter((c) => c.type === 'password').length === 1 && !f.campos.some((c) => /nome|fone|cidade|uf|empresa/i.test(c.name)));
+  let urlLogin = BASE + 'logar.php';
+  const corpo = new URLSearchParams();
+  if (fl) {
+    urlLogin = new URL(fl.action || 'logar.php', BASE).href;
+    for (const c of fl.campos) {
+      if (c.type === 'password') corpo.set(c.name, cred.senha);
+      else if (c.type === 'hidden') corpo.set(c.name, c.value);
+      else if (c.type === 'submit' || c.type === 'button') { if (c.value) corpo.set(c.name, c.value); }
+      else corpo.set(c.name, cred.email);
+    }
+  } else { corpo.set('email', cred.email); corpo.set('password', cred.senha); }
+  const r1 = await http(urlLogin, { cookies: ck, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: BASE, Origin: 'https://inlabs.in.gov.br' }, body: corpo.toString(), timeout: 30000 });
   const txt = await r1.text();
-  if (!ck.j.has('inlabs_session_cookie')) throw new Error(`INLABS: login não aceito (HTTP ${r1.status}; cookies recebidos: ${[...ck.j.keys()].join(',') || 'nenhum'}; login ${cred.email.length} caracteres, senha ${cred.senha.length} caracteres; resposta: ${htmlToText(txt).replace(/\s+/g, ' ').slice(0, 700)})`);
+  if (!ck.j.has('inlabs_session_cookie')) {
+    const info = forms.map((f) => `form ${f.action || '(sem action)'} [${f.campos.map((c) => c.name + ':' + c.type).join(', ')}]`).join(' | ') || 'nenhum formulário encontrado na página inicial';
+    throw new Error(`INLABS: login não aceito (HTTP ${r1.status}; enviado para ${urlLogin} com campos ${[...corpo.keys()].join(',')}; cookies recebidos: ${[...ck.j.keys()].join(',') || 'nenhum'}; formulários da página: ${info}; resposta: ${htmlToText(txt).replace(/\s+/g, ' ').slice(0, 300)})`);
+  }
   const zip = path.join(tmp, `${data}-${secao}.zip`);
   const r = await http(`https://inlabs.in.gov.br/index.php?p=${data}&dl=${data}-${secao}.zip`, { cookies: ck, headers: { origem: '736372697074' } });
   const buf = Buffer.from(await r.arrayBuffer());
