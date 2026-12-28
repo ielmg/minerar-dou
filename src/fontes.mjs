@@ -29,8 +29,16 @@ async function http(url, { cookies, headers = {}, method = 'GET', body, tentativ
     try {
       const h = { 'User-Agent': UA, 'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.8', ...headers };
       if (cookies?.j.size) h.Cookie = cookies.header();
-      const r = await fetch(url, { method, body, headers: h, redirect: manual ? 'manual' : 'follow', signal: AbortSignal.timeout(timeout) });
-      cookies?.guardar(r);
+      let u = url, m = method, bd = body, r;
+      for (let salto = 0; salto < 10; salto++) {
+        if (cookies?.j.size) h.Cookie = cookies.header();
+        r = await fetch(u, { method: m, body: bd, headers: h, redirect: 'manual', signal: AbortSignal.timeout(timeout) });
+        cookies?.guardar(r); // guarda os cookies de CADA etapa (o login do INLABS entrega o cookie num redirecionamento)
+        const loc = r.headers.get('location');
+        if (manual || !loc || ![301, 302, 303, 307, 308].includes(r.status)) break;
+        u = new URL(loc, u).href;
+        if (r.status !== 307 && r.status !== 308) { m = 'GET'; bd = undefined; delete h['Content-Type']; }
+      }
       return r;
     } catch (e) { ult = e; await new Promise((s) => setTimeout(s, 2000 * k)); }
   }
