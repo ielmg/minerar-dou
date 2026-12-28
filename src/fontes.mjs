@@ -65,7 +65,7 @@ export async function inlabs(data, secao, cred, tmp) {
   const ck = new Cookies();
   const r1 = await http('https://inlabs.in.gov.br/logar.php', { cookies: ck, method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ email: cred.email, password: cred.senha }).toString(), timeout: 30000 });
   const txt = await r1.text();
-  if (!ck.j.has('inlabs_session_cookie')) throw new Error(`INLABS: login não aceito (HTTP ${r1.status}) ${htmlToText(txt).slice(0, 120)}`);
+  if (!ck.j.has('inlabs_session_cookie')) throw new Error(`INLABS: login não aceito (HTTP ${r1.status}; cookies recebidos: ${[...ck.j.keys()].join(',') || 'nenhum'}; login ${cred.email.length} caracteres, senha ${cred.senha.length} caracteres; resposta: ${htmlToText(txt).replace(/\s+/g, ' ').slice(0, 700)})`);
   const zip = path.join(tmp, `${data}-${secao}.zip`);
   const r = await http(`https://inlabs.in.gov.br/index.php?p=${data}&dl=${data}-${secao}.zip`, { cookies: ck, headers: { origem: '736372697074' } });
   const buf = Buffer.from(await r.arrayBuffer());
