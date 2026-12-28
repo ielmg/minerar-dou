@@ -104,7 +104,7 @@ export function paragrafosDePdf(texto) {
 function pdfParaTexto(pdfPath) {
   const n = +(/Pages:\s+(\d+)/.exec(execFileSync('pdfinfo', [pdfPath]).toString())?.[1] || 0);
   let all = '';
-  const txt = execFileSync('pdftotext', ['-layout', '-enc', 'UTF-8', pdfPath, '-'], { maxBuffer: 512 * 1024 * 1024 }).toString('utf8');
+  const txt = execFileSync('pdftotext', ['-enc', 'UTF-8', pdfPath, '-'], { maxBuffer: 512 * 1024 * 1024 }).toString('utf8');
   txt.split('\f').forEach((p, i) => { if (p.trim()) all += `<<<PAG ${i + 1}>>>\n${p}\n`; });
   return { texto: all, paginas: n, caracteres: txt.length };
 }
