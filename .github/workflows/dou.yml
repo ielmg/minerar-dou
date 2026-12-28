@@ -1,0 +1,33 @@
+name: Leitor do DOU
+on:
+  schedule:
+    - cron: '5 10 * * *'     # 07:05 Brasília
+    - cron: '30 16 * * *'    # 13:30
+    - cron: '30 21 * * *'    # 18:30
+    - cron: '0 1 * * *'      # 22:00 (pega edições extras)
+  workflow_dispatch:
+    inputs:
+      data: { description: 'Data (AAAA-MM-DD). Vazio = ontem e hoje', required: false }
+      forcar: { description: 'Ler de novo mesmo se já lido (true/false)', required: false, default: 'false' }
+concurrency: { group: leitor-dou, cancel-in-progress: false }
+jobs:
+  ler:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get install -y poppler-utils unzip >/dev/null
+      - name: Ler o DOU
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          INLABS_EMAIL: ${{ secrets.INLABS_EMAIL }}
+          INLABS_SENHA: ${{ secrets.INLABS_SENHA }}
+          EXECUTADO_POR: servidor
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.data }}" ]; then ARGS="--data ${{ github.event.inputs.data }}"; fi
+          if [ "${{ github.event.inputs.forcar }}" = "true" ]; then ARGS="$ARGS --forcar"; fi
+          node src/ler.mjs $ARGS
