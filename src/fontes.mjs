@@ -54,7 +54,7 @@ function lerEntrada(zipPath, entrada) { return execFileSync('unzip', ['-p', zipP
 
 // converte XML do DOU em artigo { nome, titulo, orgao, bruto, paras }
 export function artigoDeXml(nome, raw) {
-  const attr = (a) => { const m = new RegExp(a + '\\s*=\\s*"([^"]*)"', 'i').exec(raw.slice(0, 3000)); return m ? htmlToText(m[1]) : ''; };
+  const attr = (a) => { const m = new RegExp('(?:^|[\\s<])' + a + '\\s*=\\s*"([^"]*)"', 'i').exec(raw.slice(0, 3000)); return m ? htmlToText(m[1]) : ''; };
   const id = /<Identifica[^>]*>([\s\S]*?)<\/Identifica>/i.exec(raw);
   const tx = /<Texto[^>]*>([\s\S]*?)<\/Texto>/i.exec(raw);
   let corpo = tx ? tx[1].replace(/^\s*<!\[CDATA\[/, '').replace(/\]\]>\s*$/, '') : raw;
@@ -62,8 +62,9 @@ export function artigoDeXml(nome, raw) {
   if (!/<p[\s>]|<br/i.test(corpo) && /&lt;p/i.test(corpo)) corpo = corpo.replace(/&lt;/g, '<').replace(/&gt;/g, '>');
   const titulo = htmlToText(id ? id[1].replace(/<!\[CDATA\[|\]\]>/g, '') : '') || attr('name') || nome;
   const paras = htmlToText(corpo).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
-  const orgao = attr('hierarchyStr');
-  const bruto = normalize(orgao + ' ' + titulo + ' ' + paras.join(' '));
+  const orgao = attr('artCategory') || attr('hierarchyStr') || attr('orgao');
+  const cabecalho = htmlToText((/<article\b[^>]*>/i.exec(raw) || [''])[0]); // todos os atributos do artigo (órgão, categoria, etc.)
+  const bruto = normalize(orgao + ' ' + cabecalho + ' ' + titulo + ' ' + paras.join(' '));
   return { nome, titulo, orgao, paras, texto: [titulo, ...paras].join('\n'), bruto };
 }
 
