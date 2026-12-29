@@ -60,10 +60,14 @@ async function obterSecao(data, secao, tmp, cred, manual) {
   const tentativas = [];
   if (cred.email && cred.senha) tentativas.push(['INLABS', () => F.inlabs(data, secao, cred, tmp)]);
   else erros.push('INLABS: sem login/senha configurados');
+  // O PDF do caderno vem como um bloco só, sem o órgão de cada matéria: ele mistura ANM com prefeituras e outros
+  // órgãos e liga cliente à publicação errada. Por isso fica DESLIGADO (só liga com PERMITIR_PDF=1 no workflow).
+  const pdfLigado = process.env.PERMITIR_PDF === '1';
   if (!extra) {
-    tentativas.push(['Pesquisa da Imprensa Nacional (PDF)', async () => { const r = await F.pesquisa(data, secao, tmp); return r; }]);
+    if (pdfLigado) tentativas.push(['Pesquisa da Imprensa Nacional (PDF)', async () => { const r = await F.pesquisa(data, secao, tmp); return r; }]);
+    else erros.push('PDF da Imprensa Nacional: desligado (mistura órgãos e liga cliente errado)');
     tentativas.push(['Base de Dados de Publicações', () => F.baseDados(data, secao, tmp)]);
-    if (manual) tentativas.push(['PDF enviado manualmente', async () => ({ artigos: await F.lerPdfs([manual], data, secao) })]);
+    if (manual && pdfLigado) tentativas.push(['PDF enviado manualmente', async () => ({ artigos: await F.lerPdfs([manual], data, secao) })]);
   }
   for (const [nome, fn] of tentativas) {
     try {
