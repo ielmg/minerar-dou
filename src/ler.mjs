@@ -22,7 +22,9 @@ export function processar({ artigos, data, secao, clientes, publicacoesDoDia, re
   let lidos = 0, anm = 0, hitsCli = 0, servicos = 0, jaExistiam = 0;
   for (const a of artigos) {
     lidos++;
-    if (SOMENTE_ANM && !ORGAOS.some((o) => a.bruto.includes(o))) continue;
+    // com o órgão do cabeçalho (INLABS/Base de Dados), vale só ele; sem cabeçalho (PDF), vale o texto
+    const alvoOrgao = a.orgaoCabecalho ? normalize(a.orgao) : a.bruto;
+    if (SOMENTE_ANM && !ORGAOS.some((o) => alvoOrgao.includes(o))) continue;
     anm++;
     const P = prepararTexto(a.texto);
     for (const c of clientes) {
