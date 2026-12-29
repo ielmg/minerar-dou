@@ -57,33 +57,21 @@ export function nomeNoTexto(P, clientName) {
       if (startBoundary(fold, m.index, []) && endBoundary(fold, m.index + m[0].length, name)) return 'NOME';
     }
   }
-  const unique = [...new Set(clientNameKeys(clientName))];
-  if (unique.length >= 2 && tokenStartOk(fold, unique[0])) {
-    let matched = 0;
-    for (const t of unique) if (new RegExp('(?<![A-Z0-9])' + esc(t) + '(?![A-Z0-9])').test(norm)) matched++;
-    if (matched >= 2 && (matched === unique.length || (unique.length >= 4 && matched >= unique.length - 1))) return 'NOME PARCIAL - CONFERIR';
-  }
-  if (unique.length >= 1) {
-    const first = unique[0];
-    if (first.length >= 5 && !COMMON.has(first) && tokenStartOk(fold, first)) {
-      const terminators = ['LTDA','LIMITADA','EIRELI','ME','EPP','SA','S','A'];
-      const tolerated = ['DE','DA','DO','DAS','DOS','E','MINERACAO','EXTRACAO','COMERCIO','INDUSTRIA','SERVICOS','SERVICO','EMPRESA'];
-      const rx = new RegExp('(?<![A-Z0-9])' + esc(first) + '(?![A-Z0-9])', 'g');
-      for (const m of norm.matchAll(rx)) {
-        const after = norm.slice(m.index + m[0].length).trim();
-        const words = after.split(' ').filter((w) => w !== '').slice(0, 4);
-        let extra = false;
-        for (const w of words) {
-          if (terminators.includes(w)) break;
-          if (/\d/.test(w) || w.length < 2) break;
-          if (unique.includes(w) || tolerated.includes(w)) continue;
-          extra = true; break;
-        }
-        if (!extra) return 'NOME PARCIAL - CONFERIR';
-      }
-    }
-  }
+  // Regra do Gabriel: o nome cadastrado é o nome completo; só vale o nome COMPLETO. Nada de pedaço do nome.
   return '';
+}
+
+// números do texto, inteiros: cada "bloco numérico" vira uma chave (só dígitos). Para número SEI
+// (48403.831201/2022-45) também entra o número ANM equivalente (831.201/2022).
+function numerosDoTexto(text) {
+  const set = new Set();
+  for (const m of String(text).matchAll(/\d[\d.\-\/]*\d/g)) {
+    const t = m[0], d = t.replace(/\D/g, '');
+    if (d) set.add(d);
+    const sei = /^\d{5}\.(\d{6})\/(\d{4})-\d{2}$/.exec(t);
+    if (sei) set.add(sei[1] + sei[2]);
+  }
+  return set;
 }
 
 // cliente: {nome, documento, processos:[...]}
@@ -91,11 +79,12 @@ export function casarCliente(P, cliente) {
   const hits = [];
   const nh = nomeNoTexto(P, cliente.nome);
   if (nh) hits.push(nh);
+  P.nums ||= numerosDoTexto(P.text);
   const doc = digits(cliente.documento);
-  if ((doc.length === 11 || doc.length === 14) && P.dig.includes(doc)) hits.push('DOCUMENTO');
+  if ((doc.length === 11 || doc.length === 14) && P.nums.has(doc)) hits.push('DOCUMENTO');
   for (const p of cliente.processos || []) {
     const pd = digits(p);
-    if (pd.length >= 10 && P.dig.includes(pd)) hits.push('PROC:' + p);
+    if (pd.length >= 10 && P.nums.has(pd)) hits.push('PROC:' + p);
   }
   return hits;
 }
