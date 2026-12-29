@@ -65,7 +65,7 @@ export function artigoDeXml(nome, raw) {
   const orgao = attr('artCategory') || attr('hierarchyStr') || attr('orgao');
   const cabecalho = htmlToText((/<article\b[^>]*>/i.exec(raw) || [''])[0]); // todos os atributos do artigo (órgão, categoria, etc.)
   const bruto = normalize(orgao + ' ' + cabecalho + ' ' + titulo + ' ' + paras.join(' '));
-  return { nome, titulo, orgao, paras, texto: [titulo, ...paras].join('\n'), bruto };
+  return { nome, titulo, orgao, orgaoCabecalho: !!orgao, paras, texto: [titulo, ...paras].join('\n'), bruto };
 }
 
 // ---------- 1) INLABS ----------
