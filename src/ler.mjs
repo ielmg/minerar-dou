@@ -23,8 +23,12 @@ export function processar({ artigos, data, secao, clientes, publicacoesDoDia, re
   for (const a of artigos) {
     lidos++;
     // com o órgão do cabeçalho (INLABS/Base de Dados), vale só ele; sem cabeçalho (PDF), vale o texto
-    const alvoOrgao = a.orgaoCabecalho ? normalize(a.orgao) : a.bruto;
-    if (SOMENTE_ANM && !ORGAOS.some((o) => alvoOrgao.includes(o))) continue;
+    // sem órgão no cabeçalho a matéria é DESCARTADA (nunca se olha o texto: prefeitura que cita a ANM passaria)
+    if (SOMENTE_ANM) {
+      if (!a.orgaoCabecalho && process.env.PERMITIR_PDF !== '1') continue;
+      const alvoOrgao = a.orgaoCabecalho ? normalize(a.orgao) : a.bruto;
+      if (!ORGAOS.some((o) => alvoOrgao.includes(o))) continue;
+    }
     anm++;
     const P = prepararTexto(a.texto);
     for (const c of clientes) {
