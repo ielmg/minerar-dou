@@ -1,7 +1,7 @@
 name: Leitor do DOU
 on:
   schedule:
-    - cron: '5 10 * * *'     # 07:05 Brasília
+    - cron: '15 13 * * *'    # 10:15 Brasília (o INLABS publica a partir das 10h)
     - cron: '30 16 * * *'    # 13:30
     - cron: '30 21 * * *'    # 18:30
     - cron: '0 1 * * *'      # 22:00 (pega edições extras)
